@@ -1,5 +1,7 @@
 const Note = require("../models/Note");
-const { generateVideoSummary } = require("../services/aiService");
+const { generateVideoSummary, generateNotesFromTranscript } = require("../services/aiService");
+const { getTranscript, extractVideoId } = require("../services/transcriptService");
+const ytdl = require("ytdl-core");
 
 // @desc    Save a manual note or trigger AI summary
 // @route   POST /api/notes
@@ -88,4 +90,82 @@ const deleteNote = async (req, res, next) => {
   }
 };
 
-module.exports = { createNote, getNotes, deleteNote };
+// @desc    Generate AI notes from a YouTube video URL
+// @route   POST /api/notes/generate
+// @access  Private
+const generateNoteFromVideo = async (req, res, next) => {
+  try {
+    const { videoUrl } = req.body;
+    if (!videoUrl) {
+      return res.status(400).json({ message: "Video URL is required" });
+    }
+
+    const videoId = extractVideoId(videoUrl);
+    if (!videoId) {
+      return res.status(400).json({ message: "Invalid YouTube URL" });
+    }
+
+    // 1. Get Video Info (Title)
+    console.log(`[Notes] Processing: ${videoUrl}`);
+    const info = await ytdl.getBasicInfo(videoUrl);
+    const videoTitle = info.videoDetails.title;
+    console.log(`[Notes] Video Title: ${videoTitle}`);
+
+    // 2. Get Transcript (with automatic Whisper fallback)
+    console.log(`[Notes] Fetching transcript...`);
+    const { transcript, method } = await getTranscript(videoUrl);
+    console.log(`[Notes] Transcript fetched using ${method} (${transcript.length} chars)`);
+
+    // 3. Generate AI Notes
+    console.log(`[Notes] Generating AI notes...`);
+    const aiNotes = await generateNotesFromTranscript(transcript, videoTitle);
+    console.log(`[Notes] AI notes generated successfully`);
+
+    // 4. Save to MongoDB
+    const note = await Note.create({
+      user: req.user._id,
+      videoId,
+      videoTitle,
+      videoUrl,
+      type: "ai_summary",
+      content: aiNotes,
+      transcript
+    });
+
+    res.status(201).json({ 
+      success: true, 
+      note,
+      method 
+    });
+  } catch (error) {
+    console.error("[Generate Note Error]", error);
+    res.status(500).json({ 
+      success: false, 
+      message: error.message || "Failed to generate AI notes" 
+    });
+  }
+};
+
+// @desc    Update a note
+// @route   PUT /api/notes/:id
+// @access  Private
+const updateNote = async (req, res, next) => {
+  try {
+    const { content } = req.body;
+    const note = await Note.findOneAndUpdate(
+      { _id: req.params.id, user: req.user._id },
+      { content },
+      { new: true }
+    );
+
+    if (!note) {
+      return res.status(404).json({ message: "Note not found" });
+    }
+
+    res.json({ success: true, note });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { createNote, getNotes, deleteNote, generateNoteFromVideo, updateNote };

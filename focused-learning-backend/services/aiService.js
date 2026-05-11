@@ -109,6 +109,51 @@ Return ONLY a plain text bullet-point summary. Each point starts with "• ".
   }
 };
 
+/**
+ * Generate student-friendly study notes from a video transcript.
+ */
+const generateNotesFromTranscript = async (transcript, videoTitle) => {
+  if (!process.env.GROQ_API_KEY) {
+    return `AI Notes are unavailable for "${videoTitle}". Add your Groq API key to enable this feature.`;
+  }
+
+  // Truncate transcript if it's too long for TPM limits (~35k chars is safe for 12k TPM)
+  const truncatedTranscript = transcript.length > 35000 
+    ? transcript.substring(0, 35000) + "... [Transcript Truncated due to length]" 
+    : transcript;
+
+  const prompt = `
+Generate clean, student-friendly study notes with key concepts from this educational video transcript.
+Video Title: "${videoTitle}"
+Transcript: ${truncatedTranscript}
+
+Return the notes in a well-formatted markdown structure with bullet points.
+`;
+
+  try {
+    const response = await axios.post(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        model: "llama-3.3-70b-versatile",
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.6,
+        max_tokens: 4000,
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    return response.data.choices[0].message.content.trim();
+  } catch (error) {
+    console.error("[AI] Notes generation failed:", error.response?.data || error.message);
+    return `Could not generate notes for "${videoTitle}".`;
+  }
+};
+
 // ─── Fallback Roadmap (no API key needed) ────────────────────────────────────
 const generateFallbackRoadmap = (goal) => {
   return {
@@ -128,4 +173,4 @@ const generateFallbackRoadmap = (goal) => {
   };
 };
 
-module.exports = { generateRoadmap, generateVideoSummary };
+module.exports = { generateRoadmap, generateVideoSummary, generateNotesFromTranscript };
