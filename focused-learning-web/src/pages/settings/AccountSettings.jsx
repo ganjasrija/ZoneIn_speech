@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, Mail, AtSign, Target, FileText, Camera, Edit2, Check, X, Lock, Eye, EyeOff } from 'lucide-react';
+import { User, Mail, AtSign, Target, FileText, Camera, Edit2, Check, X, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { fetchApi } from '../../api';
 
 const AccountSettings = ({ user, setUser }) => {
+  const fileInputRef = useRef(null);
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
     name: user?.name || '',
@@ -12,6 +13,39 @@ const AccountSettings = ({ user, setUser }) => {
     currentGoal: user?.currentGoal || 'Web Development',
     bio: user?.bio || 'Passionate about learning and building cool projects.'
   });
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const formDataObj = new FormData();
+    formDataObj.append('photo', file);
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('http://localhost:5000/api/settings/profile-photo', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: formDataObj
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        setUser({ ...user, profileImage: data.profileImage });
+        setMsg({ type: 'success', content: 'Profile photo updated!' });
+      } else {
+        throw new Error(data.message);
+      }
+    } catch (err) {
+      setMsg({ type: 'error', content: err.message || 'Failed to upload photo' });
+    } finally {
+      setLoading(false);
+      setTimeout(() => setMsg({ type: '', content: '' }), 3000);
+    }
+  };
   const [passwords, setPasswords] = useState({
     currentPassword: '',
     newPassword: '',
@@ -169,12 +203,32 @@ const AccountSettings = ({ user, setUser }) => {
           {/* Avatar Section */}
           <div className="flex flex-col items-center gap-4">
             <div className="relative group/avatar">
-              <div className="w-32 h-32 rounded-full bg-gradient-to-tr from-primary to-primaryLight p-1 shadow-2xl shadow-primary/30">
-                <div className="w-full h-full rounded-full bg-surface flex items-center justify-center text-4xl font-black text-white">
-                  {formData.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+              <input 
+                type="file"
+                ref={fileInputRef}
+                onChange={handlePhotoUpload}
+                accept="image/*"
+                className="hidden"
+              />
+              <div className="w-32 h-32 rounded-full bg-gradient-to-tr from-primary to-primaryLight p-1 shadow-2xl shadow-primary/30 relative overflow-hidden">
+                <div className="w-full h-full rounded-full bg-surface flex items-center justify-center text-4xl font-black text-white overflow-hidden">
+                  {user?.profileImage ? (
+                    <img src={user.profileImage} alt="Profile" className="w-full h-full object-cover" />
+                  ) : (
+                    formData.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
+                  )}
                 </div>
+                {loading && (
+                  <div className="absolute inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center">
+                    <Loader2 className="w-8 h-8 text-white animate-spin" />
+                  </div>
+                )}
               </div>
-              <button className="absolute bottom-1 right-1 w-10 h-10 bg-primary hover:bg-primaryDark text-white rounded-full flex items-center justify-center border-4 border-surface shadow-lg transition-transform hover:scale-110">
+              <button 
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading}
+                className="absolute bottom-1 right-1 w-10 h-10 bg-primary hover:bg-primaryDark text-white rounded-full flex items-center justify-center border-4 border-surface shadow-lg transition-transform hover:scale-110 disabled:opacity-50"
+              >
                 <Camera className="w-4 h-4" />
               </button>
             </div>

@@ -3,6 +3,56 @@ const router = express.Router();
 const { protect } = require("../middleware/auth");
 const User = require("../models/User");
 const { sendStudyReminderEmail } = require("../services/mailService");
+const multer = require("multer");
+const path = require("path");
+
+// Multer Storage Configuration
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, "uploads/");
+  },
+  filename: (req, file, cb) => {
+    cb(null, `profile-${req.user._id}-${Date.now()}${path.extname(file.originalname)}`);
+  }
+});
+
+const upload = multer({
+  storage: storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  fileFilter: (req, file, cb) => {
+    const filetypes = /jpeg|jpg|png|webp/;
+    const mimetype = filetypes.test(file.mimetype);
+    const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
+    if (mimetype && extname) return cb(null, true);
+    cb(new Error("Only images (jpeg, jpg, png, webp) are allowed"));
+  }
+});
+
+// 0. POST /api/settings/profile-photo
+router.post("/profile-photo", protect, upload.single("photo"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "Please upload a photo" });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    // Save the relative path
+    const photoUrl = `http://localhost:5000/uploads/${req.file.filename}`;
+    user.profileImage = photoUrl;
+    await user.save();
+
+    res.json({
+      success: true,
+      profileImage: photoUrl,
+      message: "Profile photo updated successfully"
+    });
+  } catch (error) {
+    console.error("Photo Upload Error:", error);
+    res.status(500).json({ message: error.message });
+  }
+});
 
 // 1. PUT /api/settings/profile
 router.put("/profile", protect, async (req, res) => {

@@ -14,6 +14,11 @@ require("./firebaseAdmin");
 const { initNotificationJobs } = require("./services/notificationService");
 
 const app = express();
+const path = require("path");
+
+// Serve static files from uploads directory
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+
 // Initialize automated notification jobs (cron)
 initNotificationJobs();
 
